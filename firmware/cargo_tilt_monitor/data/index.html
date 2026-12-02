@@ -1,0 +1,2485 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cargo Container Tilt Monitor</title>
+  <style>
+    :root {
+      --ok: #2ecc71;
+      --warn: #f1c40f;
+      --danger: #e74c3c;
+      --blue: #58a6ff;
+      --purple: #a371f7;
+      --bg: #0d1117;
+      --panel: #161b22;
+      --panel-header: #21262d;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+    }
+
+    /* ================= LIGHT MODE THEME ================= */
+    [data-theme="light"] {
+      --bg: #f0f4f8;
+      --panel: #ffffff;
+      --panel-header: #e8edf2;
+      --border: #d0d7de;
+      --text: #1c2128;
+      --muted: #57606a;
+      --blue: #0969da;
+      --purple: #8250df;
+      --ok: #1a7f37;
+      --warn: #9a6700;
+      --danger: #cf222e;
+    }
+
+    /* Smooth theme transition */
+    *, *::before, *::after {
+      transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    /* Theme Toggle Button */
+    .theme-toggle-btn {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      cursor: pointer;
+      width: 38px;
+      height: 38px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.1rem;
+      transition: background .2s, border-color .2s, transform .2s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .theme-toggle-btn:hover {
+      background: var(--panel-header);
+      transform: rotate(15deg);
+    }
+
+    .theme-toggle-btn:active {
+      transform: scale(0.9);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* ================= TOP NAVIGATION BAR ================= */
+    .app-header {
+      width: 100%;
+      background: rgba(22, 27, 34, 0.85);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+    }
+
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .hamburger-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      cursor: pointer;
+      width: 38px;
+      height: 38px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 5px;
+      padding: 0;
+      transition: background .2s, border-color .2s;
+    }
+
+    .hamburger-btn:hover {
+      background: var(--panel-header);
+      border-color: var(--muted);
+    }
+
+    .hamburger-btn span {
+      display: block;
+      width: 20px;
+      height: 2px;
+      background: var(--text);
+      border-radius: 2px;
+      transition: transform .2s, opacity .2s;
+    }
+
+    .brand-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand-title .badge {
+      font-size: 0.65rem;
+      background: rgba(88, 166, 255, 0.15);
+      color: var(--blue);
+      border: 1px solid rgba(88, 166, 255, 0.3);
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-weight: 600;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .status-pill {
+      font-size: 0.72rem;
+      padding: 4px 10px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .status-pill .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .status-pill.online {
+      color: var(--ok);
+      border-color: rgba(46, 204, 113, 0.4);
+      background: rgba(46, 204, 113, 0.08);
+    }
+
+    .status-pill.online .dot {
+      background: var(--ok);
+      box-shadow: 0 0 6px var(--ok);
+    }
+
+    .status-pill.offline {
+      color: var(--danger);
+      border-color: rgba(231, 76, 60, 0.4);
+      background: rgba(231, 76, 60, 0.08);
+    }
+
+    .status-pill.offline .dot {
+      background: var(--danger);
+    }
+
+    .status-pill.battery-ok {
+      color: var(--ok);
+      border-color: rgba(46, 204, 113, 0.4);
+      background: rgba(46, 204, 113, 0.08);
+    }
+
+    .status-pill.battery-warn {
+      color: var(--warn);
+      border-color: rgba(241, 196, 15, 0.4);
+      background: rgba(241, 196, 15, 0.08);
+    }
+
+    .status-pill.battery-critical {
+      color: var(--danger);
+      border-color: rgba(231, 76, 60, 0.6);
+      background: rgba(231, 76, 60, 0.18);
+      animation: flash .6s infinite;
+    }
+
+    .status-pill.battery-usb {
+      color: var(--blue);
+      border-color: rgba(88, 166, 255, 0.4);
+      background: rgba(88, 166, 255, 0.08);
+    }
+
+    /* Battery Alert Banner for Critical Brownout / MCU Failure Warning */
+    .battery-alert-banner {
+      width: 100%;
+      max-width: 640px;
+      background: rgba(231, 76, 60, 0.22);
+      border: 1px solid var(--danger);
+      color: #ff7b72;
+      font-weight: 700;
+      font-size: 0.84rem;
+      padding: 10px 14px;
+      border-radius: 10px;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      line-height: 1.35;
+      animation: flash .8s infinite;
+      box-shadow: 0 0 16px rgba(231, 76, 60, 0.35);
+    }
+
+    .quick-mute-btn {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      cursor: pointer;
+      width: 38px;
+      height: 38px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.1rem;
+      transition: background .2s, border-color .2s;
+    }
+
+    .quick-mute-btn:hover {
+      background: var(--panel-header);
+    }
+
+    /* ================= MAIN CONTAINER ================= */
+    .main-wrapper {
+      width: 100%;
+      max-width: 680px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    /* ================= WELCOME / LAUNCH VIEW ================= */
+    #welcomeView {
+      width: 100%;
+      max-width: 640px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      padding: 24px 16px;
+      animation: fadeIn 0.4s ease-out;
+    }
+
+    .hero-icon {
+      font-size: 3.5rem;
+      margin-bottom: 12px;
+      background: rgba(88, 166, 255, 0.1);
+      width: 90px;
+      height: 90px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 24px;
+      border: 1px solid rgba(88, 166, 255, 0.25);
+      box-shadow: 0 0 30px rgba(88, 166, 255, 0.15);
+    }
+
+    .hero-title {
+      font-size: 1.6rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: 6px;
+      background: linear-gradient(135deg, #ffffff 0%, #a5b4fc 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .hero-subtitle {
+      color: var(--muted);
+      font-size: 0.9rem;
+      line-height: 1.4;
+      margin-bottom: 24px;
+      max-width: 480px;
+    }
+
+    .preflight-card {
+      width: 100%;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 18px;
+      margin-bottom: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      text-align: left;
+    }
+
+    .preflight-info .label {
+      font-size: 0.72rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .preflight-info .val {
+      font-size: 0.95rem;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .btn-launch {
+      width: 100%;
+      padding: 16px 24px;
+      background: linear-gradient(135deg, #2ecc71 0%, #27ae60 100%);
+      color: #ffffff;
+      border: none;
+      border-radius: 12px;
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      box-shadow: 0 4px 20px rgba(46, 204, 113, 0.35);
+      transition: transform .15s, box-shadow .15s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 24px;
+    }
+
+    .btn-launch:active {
+      transform: scale(0.98);
+      box-shadow: 0 2px 10px rgba(46, 204, 113, 0.2);
+    }
+
+    .feature-grid {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .feature-item {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 8px;
+      font-size: 0.78rem;
+    }
+
+    .feature-item .f-icon {
+      font-size: 1.3rem;
+      margin-bottom: 4px;
+    }
+
+    .feature-item .f-title {
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .feature-item .f-desc {
+      font-size: 0.68rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* ================= DASHBOARD VIEW ================= */
+    #dashboardView {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      animation: fadeIn 0.3s ease-out;
+    }
+
+    #alarmBanner {
+      width: 100%;
+      max-width: 640px;
+      text-align: center;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      padding: 12px;
+      border-radius: 10px;
+      margin-bottom: 14px;
+      transition: background .2s, color .2s;
+      background: var(--panel);
+      color: var(--ok);
+      border: 1px solid var(--border);
+    }
+
+    #alarmBanner.warning {
+      background: rgba(241, 196, 15, .12);
+      color: var(--warn);
+      border-color: var(--warn);
+    }
+
+    #alarmBanner.danger {
+      background: rgba(231, 76, 60, .18);
+      color: var(--danger);
+      border-color: var(--danger);
+      animation: flash .6s infinite;
+    }
+
+    @keyframes flash {
+      0%, 100% { box-shadow: 0 0 0 rgba(231, 76, 60, 0); }
+      50% { box-shadow: 0 0 24px rgba(231, 76, 60, .85); }
+    }
+
+    /* ================= 3D SCENE ================= */
+    .scene-wrap {
+      width: 100%;
+      max-width: 640px;
+      border-radius: 14px;
+      margin-bottom: 16px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: linear-gradient(180deg, #7eb8e3 0%, #aed3ec 38%, #d5e9f6 60%, #464e52 60.5%, #2a2e31 100%);
+    }
+
+    .scene {
+      position: relative;
+      width: 100%;
+      height: 320px;
+      perspective: 1400px;
+      perspective-origin: 50% 34%;
+      overflow: hidden;
+    }
+
+    .skyline {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 128px;
+      height: 48px;
+      opacity: .30;
+      pointer-events: none;
+    }
+
+    .skyline div {
+      position: absolute;
+      bottom: 0;
+      background: #4a5a55;
+    }
+
+    .stack {
+      width: 6px;
+    }
+
+    .stack::before {
+      content: "";
+      position: absolute;
+      top: -40px;
+      left: 2px;
+      width: 2px;
+      height: 40px;
+      background: #4a5a55;
+    }
+
+    .stage {
+      position: absolute;
+      left: 50%;
+      top: 68%;
+      width: 0;
+      height: 0;
+      transform-style: preserve-3d;
+      transform: rotateX(7deg) rotateY(-24deg);
+    }
+
+    .road-plane {
+      position: absolute;
+      left: -600px;
+      top: -260px;
+      width: 1200px;
+      height: 520px;
+      transform: rotateX(90deg) translateZ(0px);
+      background:
+        repeating-linear-gradient(90deg, rgba(255,255,255,0.03) 0 1px, transparent 1px 24px),
+        linear-gradient(180deg, #3c4246 0%, #292d30 50%, #1c1f21 100%);
+      border-top: 3px solid #5a646a;
+      box-shadow: inset 0 15px 30px rgba(0, 0, 0, 0.4);
+    }
+
+    .road-plane::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 0;
+      right: 0;
+      height: 7px;
+      transform: translateY(-50%);
+      background: repeating-linear-gradient(90deg, #f1c40f 0 34px, transparent 34px 62px);
+      opacity: 0.85;
+      box-shadow: 0 0 5px rgba(241, 196, 15, 0.35);
+    }
+
+    .ground-shadow {
+      position: absolute;
+      left: 310px;
+      top: 220px;
+      width: 580px;
+      height: 80px;
+      border-radius: 50%;
+      background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.4) 50%, rgba(0, 0, 0, 0) 75%);
+    }
+
+    .rig {
+      position: absolute;
+      left: -300px;
+      top: -193px;
+      width: 600px;
+      height: 210px;
+      transform-style: preserve-3d;
+    }
+
+    .part {
+      position: absolute;
+      transform-style: preserve-3d;
+    }
+
+    .face {
+      position: absolute;
+      left: 0;
+      top: 0;
+    }
+
+    .paint-white { background: linear-gradient(180deg, #fdfefe 0%, #e7edf1 55%, #c9d2d7 100%); border: 1px solid #aab6bc; }
+    .paint-white-dark { background: linear-gradient(180deg, #e3e9ec 0%, #c3ccd1 100%); border: 1px solid #9fabb1; }
+    .glass { background: linear-gradient(160deg, #bfe0f2 0%, #5c8ba6 60%, #2f5266 100%); border: 1px solid #1c3644; }
+    .chrome { background: linear-gradient(180deg, #f4f6f7 0%, #c7cdd0 40%, #8b9296 60%, #dfe3e4 100%); border: 1px solid #6b7275; }
+    .darkgrey { background: linear-gradient(180deg, #4a4f54 0%, #2b2e31 100%); border: 1px solid #1c1e20; }
+    .teal-side {
+      background:
+        repeating-linear-gradient(90deg, rgba(0, 0, 0, .10) 0 2px, transparent 2px 13px),
+        linear-gradient(180deg, #2f92ab 0%, #1f6f8b 55%, #155268 100%);
+      border: 1px solid #0f3d4d;
+    }
+    .teal-cap { background: linear-gradient(180deg, #2a7f99 0%, #155268 100%); border: 1px solid #0f3d4d; }
+    .teal-top { background: linear-gradient(180deg, #4fa9c1 0%, #2f92ab 100%); border: 1px solid #0f3d4d; }
+    .undercarriage { background: linear-gradient(180deg, #23262a 0%, #141618 100%); }
+
+    /* ======================= BUMPER ======================= */
+    .bumper { left: -8px; top: 150px; width: 10px; height: 15px; }
+    .bumper .sideA, .bumper .sideB { width: 10px; height: 15px; }
+    .bumper .sideA { transform: translateZ(33px); }
+    .bumper .sideB { transform: rotateY(180deg) translateZ(33px); }
+    .bumper .capF, .bumper .capR { width: 66px; height: 15px; }
+    .bumper .capF { transform: rotateY(-90deg) translateZ(5px); }
+    .bumper .capR { transform: rotateY(90deg) translateZ(5px); }
+    .bumper .top, .bumper .bottom { width: 10px; height: 66px; }
+    .bumper .top { transform: rotateX(90deg) translateZ(7.5px); }
+    .bumper .bottom { transform: rotateX(-90deg) translateZ(7.5px); }
+
+    /* ======================= HOOD ======================= */
+    .hood { left: 0px; top: 96px; width: 55px; height: 54px; }
+    .hood .sideA, .hood .sideB { width: 55px; height: 54px; border-radius: 6px 10px 2px 2px; }
+    .hood .sideA { transform: translateZ(33px); }
+    .hood .sideB { transform: rotateY(180deg) translateZ(33px); }
+    .hood .capF { width: 66px; height: 54px; transform: rotateY(-90deg) translateZ(27.5px); }
+    .hood .capR { width: 66px; height: 54px; transform: rotateY(90deg) translateZ(27.5px); }
+    .hood .top { width: 55px; height: 66px; transform: rotateX(90deg) translateZ(27px); }
+    .hood .bottom { width: 55px; height: 66px; transform: rotateX(-90deg) translateZ(27px); }
+
+    .grille {
+      position: absolute; left: 8px; top: 8px; width: 50px; height: 34px; transform: translateZ(1px);
+      background: repeating-linear-gradient(180deg, #3a3f42 0 3px, #6d7478 3px 6px);
+      border-radius: 3px; border: 1px solid #2b2e30;
+    }
+    .headlight {
+      position: absolute; width: 12px; height: 9px; border-radius: 3px; transform: translateZ(1.2px);
+      background: linear-gradient(180deg, #fffef2, #ffe98a); box-shadow: 0 0 6px rgba(255, 240, 150, .8);
+    }
+    .headlight.hl-top { left: 6px; top: 44px; }
+    .headlight.hl-bot { left: 48px; top: 44px; }
+
+    /* ======================= WINDSHIELD ======================= */
+    .windshield { left: 50px; top: 60px; width: 20px; height: 44px; transform: rotateZ(-8deg); }
+    .windshield .sideA, .windshield .sideB { width: 20px; height: 44px; border-radius: 2px 6px 0 0; }
+    .windshield .sideA { transform: translateZ(33px); }
+    .windshield .sideB { transform: rotateY(180deg) translateZ(33px); }
+    .windshield .capF { width: 66px; height: 44px; transform: rotateY(-90deg) translateZ(10px); }
+    .windshield .capR { width: 66px; height: 44px; transform: rotateY(90deg) translateZ(10px); }
+    .windshield .top { width: 20px; height: 66px; transform: rotateX(90deg) translateZ(22px); }
+    .windshield .bottom { width: 20px; height: 66px; transform: rotateX(-90deg) translateZ(22px); }
+
+    /* ======================= CAB MAIN ======================= */
+    .cabmain { left: 66px; top: 38px; width: 66px; height: 112px; }
+    .cabmain .sideA, .cabmain .sideB { width: 66px; height: 112px; border-radius: 4px 8px 0 0; }
+    .cabmain .sideA { transform: translateZ(33px); }
+    .cabmain .sideB { transform: rotateY(180deg) translateZ(33px); }
+    .cabmain .capF { width: 66px; height: 112px; transform: rotateY(-90deg) translateZ(33px); }
+    .cabmain .capR { width: 66px; height: 112px; transform: rotateY(90deg) translateZ(33px); }
+    .cabmain .top { width: 66px; height: 66px; transform: rotateX(90deg) translateZ(56px); }
+    .cabmain .bottom { width: 66px; height: 66px; transform: rotateX(-90deg) translateZ(56px); }
+
+    .doorline { position: absolute; left: 34px; top: 6px; width: 1px; height: 106px; background: rgba(0, 0, 0, .15); transform: translateZ(33.2px); }
+    .doorwindow {
+      position: absolute; left: 6px; top: 10px; width: 52px; height: 30px; border-radius: 4px;
+      transform: translateZ(33.3px); background: linear-gradient(160deg, #bfe0f2 0%, #5c8ba6 60%, #2f5266 100%); border: 1px solid #1c3644;
+    }
+    .doorhandle { position: absolute; left: 14px; top: 48px; width: 14px; height: 3px; border-radius: 2px; background: #7c868c; transform: translateZ(33.3px); }
+    .mirror {
+      position: absolute; left: -6px; top: 18px; width: 5px; height: 16px; border-radius: 2px;
+      background: linear-gradient(180deg, #e7edf1, #aab6bc); border: 1px solid #8a959b; transform: translateZ(50px);
+    }
+    .fueltank {
+      position: absolute; left: 2px; top: 96px; width: 52px; height: 16px; border-radius: 8px;
+      background: linear-gradient(180deg, #dfe4e7, #aeb8bd); border: 1px solid #8a959b; transform: translateZ(45px);
+    }
+
+    /* ======================= ROOF FAIRING ======================= */
+    .roof { left: 78px; top: 6px; width: 56px; height: 34px; }
+    .roof .sideA, .roof .sideB { width: 56px; height: 34px; border-radius: 14px 20px 0 0; }
+    .roof .sideA { transform: translateZ(30px); }
+    .roof .sideB { transform: rotateY(180deg) translateZ(30px); }
+    .roof .capF { width: 60px; height: 34px; transform: rotateY(-90deg) translateZ(28px); }
+    .roof .capR { width: 60px; height: 34px; transform: rotateY(90deg) translateZ(28px); }
+    .roof .top { width: 56px; height: 60px; border-radius: 40% 40% 0 0; transform: rotateX(90deg) translateZ(17px); }
+    .roof .bottom { width: 56px; height: 60px; transform: rotateX(-90deg) translateZ(17px); }
+
+    /* ======================= CHASSIS ======================= */
+    .chassis { left: 126px; top: 148px; width: 410px; height: 15px; }
+    .chassis .sideA, .chassis .sideB { width: 410px; height: 15px; }
+    .chassis .sideA { transform: translateZ(25px); }
+    .chassis .sideB { transform: rotateY(180deg) translateZ(25px); }
+    .chassis .capF { width: 50px; height: 15px; transform: rotateY(-90deg) translateZ(205px); }
+    .chassis .capR { width: 50px; height: 15px; transform: rotateY(90deg) translateZ(205px); }
+    .chassis .top { width: 410px; height: 50px; transform: rotateX(90deg) translateZ(7.5px); }
+    .chassis .bottom { width: 410px; height: 50px; transform: rotateX(-90deg) translateZ(7.5px); }
+
+    /* ======================= CONTAINER ======================= */
+    .container-box {
+      left: 132px; top: 42px; width: 392px; height: 100px;
+      transform-origin: 50% 100%; transition: transform .05s linear;
+    }
+    .container-box .sideA, .container-box .sideB { width: 392px; height: 100px; }
+    .container-box .sideA { transform: translateZ(27px); }
+    .container-box .sideB { transform: rotateY(180deg) translateZ(27px); }
+    .container-box .capF { left: 169px; width: 54px; height: 100px; transform: rotateY(-90deg) translateZ(196px); }
+    .container-box .capR { left: 169px; width: 54px; height: 100px; transform: rotateY(90deg) translateZ(196px); }
+    .container-box .top { top: 23px; width: 392px; height: 54px; transform: rotateX(90deg) translateZ(50px); }
+    .container-box .bottom { top: 23px; width: 392px; height: 54px; transform: rotateX(-90deg) translateZ(50px); }
+
+    .container-stripe { position: absolute; left: 0; bottom: 8px; width: 392px; height: 10px; background: rgba(255, 255, 255, .85); transform: translateZ(27.3px); }
+    .container-brand {
+      position: absolute; left: 20px; top: 34px; width: 160px; height: 28px;
+      display: flex; align-items: center; font-weight: 700; font-size: 15px; letter-spacing: .06em;
+      color: rgba(255, 255, 255, .9); transform: translateZ(27.3px);
+    }
+    .container-corner { position: absolute; width: 6px; height: 100px; background: rgba(0, 0, 0, .18); transform: translateZ(27.4px); }
+    .cc-left { left: 0; } .cc-right { left: 386px; }
+
+    .rear-door {
+      position: absolute; width: 24px; height: 92px; top: 4px; border: 1px solid rgba(0, 0, 0, .35);
+      transform: translateZ(196.5px); background: rgba(255, 255, 255, .04);
+    }
+    .rear-door.left { left: 2px; border-right: 1px solid rgba(0, 0, 0, .4); }
+    .rear-door.right { left: 28px; }
+    .door-hinge { position: absolute; width: 4px; height: 8px; background: #111; border-radius: 1px; transform: translateZ(197px); }
+    .icc-bar { position: absolute; left: 2px; bottom: 6px; width: 50px; height: 6px; background: #1c1c1c; border-radius: 2px; transform: translateZ(197px); }
+    .taillight {
+      position: absolute; width: 6px; height: 10px; border-radius: 2px;
+      background: linear-gradient(180deg, #ff6b5b, #a01c12); transform: translateZ(197.2px); box-shadow: 0 0 5px rgba(255, 60, 40, .6);
+    }
+
+    /* ======================= WHEELS ======================= */
+    .wheel { position: absolute; top: 150px; width: 36px; height: 36px; transform-style: preserve-3d; transform: translateZ(28px); }
+    .wheel .tire {
+      position: absolute; width: 36px; height: 36px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #3a3a3a, #0d0d0d 70%); transform: translateZ(0px);
+    }
+    .wheel .hub {
+      position: absolute; left: 9px; top: 9px; width: 18px; height: 18px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #e9edef, #9aa3a8 75%); transform: translateZ(0.5px);
+      border: 1px solid #6d757a;
+    }
+    .wheel.back { transform: translateZ(-28px); }
+    .w-steer { left: 18px; }
+    .w-drive1 { left: 82px; }
+    .w-drive1b { left: 104px; }
+    .w-trailer1 { left: 456px; }
+    .w-trailer1b { left: 478px; }
+
+    /* ================= READOUTS & CHARTS ================= */
+    .readouts {
+      width: 100%;
+      max-width: 640px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .stat {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 10px;
+      text-align: center;
+    }
+
+    .stat .label {
+      font-size: .7rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: .04em;
+    }
+
+    .stat .value {
+      font-size: 1.35rem;
+      font-weight: 700;
+      margin-top: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .graph-wrap {
+      width: 100%;
+      max-width: 640px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 14px;
+    }
+
+    .graph-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+
+    .graph-wrap .label {
+      font-size: .7rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: .04em;
+    }
+
+    .graph-legend {
+      font-size: 0.68rem;
+      color: var(--muted);
+      display: flex;
+      gap: 8px;
+    }
+
+    .legend-warn { color: var(--warn); }
+    .legend-danger { color: var(--danger); }
+
+    canvas {
+      width: 100%;
+      height: 80px;
+      display: block;
+    }
+
+    .quick-toolbar {
+      width: 100%;
+      max-width: 640px;
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .btn-action {
+      flex: 1;
+      padding: 10px 14px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      font-weight: 600;
+      font-size: 0.82rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background .2s, border-color .2s;
+    }
+
+    .btn-action:hover {
+      background: var(--panel-header);
+    }
+
+    .btn-action:active {
+      transform: scale(0.98);
+    }
+
+    footer {
+      color: var(--muted);
+      font-size: .72rem;
+      text-align: center;
+      max-width: 640px;
+      line-height: 1.4;
+    }
+
+    /* ================= SLIDING DRAWER MENU ================= */
+    .drawer-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0, 0, 0, 0.65);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      z-index: 200;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.25s ease, visibility 0.25s ease;
+    }
+
+    .drawer-overlay.active {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .drawer {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 290px;
+      max-width: 85vw;
+      height: 100%;
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      z-index: 210;
+      transform: translateX(-100%);
+      transition: transform 0.28s cubic-bezier(0.1, 0.9, 0.2, 1);
+      display: flex;
+      flex-direction: column;
+      box-shadow: 10px 0 30px rgba(0, 0, 0, 0.5);
+    }
+
+    .drawer.active {
+      transform: translateX(0);
+    }
+
+    .drawer-header {
+      padding: 18px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .drawer-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .drawer-brand .d-title {
+      font-weight: 700;
+      font-size: 1rem;
+    }
+
+    .drawer-brand .d-sub {
+      font-size: 0.7rem;
+      color: var(--muted);
+    }
+
+    .drawer-close {
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--muted);
+      cursor: pointer;
+      width: 32px;
+      height: 32px;
+      font-size: 1.1rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .drawer-close:hover {
+      color: var(--text);
+      background: var(--panel-header);
+    }
+
+    .drawer-menu {
+      list-style: none;
+      padding: 12px 8px;
+      flex: 1;
+      overflow-y: auto;
+    }
+
+    .drawer-item {
+      margin-bottom: 4px;
+    }
+
+    .drawer-link {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: 8px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .drawer-link:hover {
+      background: var(--panel-header);
+    }
+
+    .drawer-link.active {
+      background: rgba(88, 166, 255, 0.12);
+      color: var(--blue);
+    }
+
+    .drawer-link .icon {
+      font-size: 1.2rem;
+      width: 24px;
+      text-align: center;
+    }
+
+    .drawer-footer {
+      padding: 14px 16px;
+      border-top: 1px solid var(--border);
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+
+    /* ================= MODALS (SETTINGS / ABOUT / DIAGNOSTICS) ================= */
+    .modal-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0, 0, 0, 0.75);
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
+      z-index: 300;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.2s ease, visibility 0.2s ease;
+    }
+
+    .modal-overlay.active {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 520px;
+      max-height: 90vh;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+      transform: translateY(20px);
+      transition: transform 0.25s cubic-bezier(0.1, 0.9, 0.2, 1);
+      overflow: hidden;
+    }
+
+    .modal-overlay.active .modal-card {
+      transform: translateY(0);
+    }
+
+    .modal-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .modal-header h2 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .modal-body {
+      padding: 20px;
+      overflow-y: auto;
+      flex: 1;
+    }
+
+    .modal-footer {
+      padding: 14px 20px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+
+    .btn-primary {
+      padding: 10px 18px;
+      background: var(--blue);
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.88rem;
+      cursor: pointer;
+      transition: opacity .15s;
+    }
+
+    .btn-primary:hover {
+      opacity: 0.9;
+    }
+
+    .btn-secondary {
+      padding: 10px 18px;
+      background: var(--panel-header);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+
+    /* ================= SETTINGS FORM CONTROLS ================= */
+    .setting-section {
+      margin-bottom: 22px;
+    }
+
+    .setting-section:last-child {
+      margin-bottom: 0;
+    }
+
+    .setting-title {
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 10px;
+      font-weight: 700;
+    }
+
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .setting-label {
+      font-size: 0.92rem;
+      font-weight: 600;
+    }
+
+    .setting-desc {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .toggle-switch {
+      position: relative;
+      width: 44px;
+      height: 24px;
+      display: inline-block;
+    }
+
+    .toggle-switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .toggle-slider {
+      position: absolute;
+      cursor: pointer;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background-color: var(--panel-header);
+      border: 1px solid var(--border);
+      transition: .2s;
+      border-radius: 24px;
+    }
+
+    .toggle-slider:before {
+      position: absolute;
+      content: "";
+      height: 16px;
+      width: 16px;
+      left: 3px;
+      bottom: 3px;
+      background-color: var(--text);
+      transition: .2s;
+      border-radius: 50%;
+    }
+
+    .toggle-switch input:checked + .toggle-slider {
+      background-color: var(--ok);
+      border-color: var(--ok);
+    }
+
+    .toggle-switch input:checked + .toggle-slider:before {
+      transform: translateX(20px);
+      background-color: #ffffff;
+    }
+
+    .slider-row {
+      margin-top: 8px;
+    }
+
+    .range-wrap {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 6px;
+    }
+
+    .range-input {
+      flex: 1;
+      accent-color: var(--blue);
+      cursor: pointer;
+    }
+
+    .range-val {
+      font-size: 0.88rem;
+      font-weight: 700;
+      width: 44px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .select-input {
+      background: var(--panel-header);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      outline: none;
+    }
+
+    /* ================= ABOUT / DOCS STYLES ================= */
+    .about-item {
+      margin-bottom: 16px;
+    }
+
+    .about-item h3 {
+      font-size: 0.95rem;
+      color: var(--blue);
+      margin-bottom: 4px;
+      font-weight: 700;
+    }
+
+    .about-item p {
+      font-size: 0.85rem;
+      color: var(--text);
+      line-height: 1.45;
+    }
+
+    .tech-pill-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .tech-pill {
+      background: var(--panel-header);
+      border: 1px solid var(--border);
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    /* Toast Notification */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(100px);
+      background: rgba(22, 27, 34, 0.96);
+      color: var(--ok);
+      border: 1px solid rgba(46, 204, 113, 0.5);
+      padding: 10px 22px;
+      border-radius: 24px;
+      font-size: 0.86rem;
+      font-weight: 700;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);
+      z-index: 500;
+      pointer-events: none;
+      transition: transform 0.3s cubic-bezier(0.1, 0.9, 0.2, 1), opacity 0.3s ease;
+      opacity: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .toast.show {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Light-mode overrides for app-header background */
+    [data-theme="light"] .app-header {
+      background: rgba(255, 255, 255, 0.88);
+    }
+
+    /* Light-mode scene background */
+    [data-theme="light"] .scene-wrap {
+      background: linear-gradient(180deg, #87ceeb 0%, #b0d9ef 38%, #d8eef8 60%, #8a8e90 60.5%, #5a5e61 100%);
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast">✓ Settings Saved to ESP8266</div>
+
+  <!-- ================= TOP NAVIGATION BAR ================= -->
+  <header class="app-header">
+    <div class="header-left">
+      <button class="hamburger-btn" id="hamburgerBtn" title="Open Navigation Menu">
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+      <div class="brand-title">
+        <span>🚚 CargoTilt</span>
+        <span class="badge">IoT v2.4</span>
+      </div>
+    </div>
+
+    <div class="header-right">
+      <div id="batteryStatusPill" class="status-pill battery-ok" title="Battery Voltage & Charge">
+        <span id="batteryIcon">🔋</span>
+        <span id="batteryText">100% (4.20V)</span>
+      </div>
+      <div id="connStatusPill" class="status-pill offline">
+        <span class="dot"></span>
+        <span id="connStatusText">Offline</span>
+      </div>
+      <button class="theme-toggle-btn" id="themeToggleBtn" title="Toggle Light / Dark Mode">
+        <span id="themeToggleIcon">🌙</span>
+      </button>
+      <button class="quick-mute-btn" id="quickMuteBtn" title="Toggle Sound Alarms">
+        <span id="quickMuteIcon">🔊</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ================= SLIDING DRAWER MENU ================= -->
+  <div class="drawer-overlay" id="drawerOverlay"></div>
+  <aside class="drawer" id="navDrawer">
+    <div class="drawer-header">
+      <div class="drawer-brand">
+        <span style="font-size: 1.4rem;">🚛</span>
+        <div>
+          <div class="d-title">CargoTilt Monitor</div>
+          <div class="d-sub">Rollover Safety System</div>
+        </div>
+      </div>
+      <button class="drawer-close" id="drawerCloseBtn">✕</button>
+    </div>
+
+    <ul class="drawer-menu">
+      <li class="drawer-item">
+        <a class="drawer-link active" id="navLinkDashboard">
+          <span class="icon">📊</span>
+          <span>Live 3D Dashboard</span>
+        </a>
+      </li>
+      <li class="drawer-item">
+        <a class="drawer-link" id="navLinkSettings">
+          <span class="icon">⚙️</span>
+          <span>Alarm &amp; Audio Settings</span>
+        </a>
+      </li>
+      <li class="drawer-item">
+        <a class="drawer-link" id="navLinkDiagnostics">
+          <span class="icon">🧪</span>
+          <span>System Diagnostics</span>
+        </a>
+      </li>
+      <li class="drawer-item">
+        <a class="drawer-link" id="navLinkAbout">
+          <span class="icon">ℹ️</span>
+          <span>About Project</span>
+        </a>
+      </li>
+    </ul>
+
+    <div class="drawer-footer">
+      <div style="font-weight: 700; color: var(--text);">Jeremiah Obikoya</div>
+      <div>Dept. of Computer Engineering • FUTA</div>
+      <div style="margin-top: 4px; font-size: 0.68rem; color: var(--muted);">Autonomous ESP8266 SoftAP Edition</div>
+    </div>
+  </aside>
+
+  <!-- ================= MAIN VIEW WRAPPER ================= -->
+  <main class="main-wrapper">
+
+    <!-- ===== 1. WELCOME / LAUNCH VIEW ===== -->
+    <section id="welcomeView">
+      <div class="hero-icon">🚛</div>
+      <h1 class="hero-title">Cargo Container Tilt Monitor</h1>
+      <p class="hero-subtitle">
+        Real-time 3D telemetry and rollover alert system. Designed for highway container trucks and freight trailers.
+      </p>
+
+      <div class="preflight-card">
+        <div class="preflight-info">
+          <div class="label">Hardware Link</div>
+          <div class="val" id="preflightStatus">Checking ESP8266 Access Point…</div>
+        </div>
+        <div class="status-pill offline" id="preflightPill">
+          <span class="dot"></span>
+          <span id="preflightPillText">Connecting</span>
+        </div>
+      </div>
+
+      <div class="preflight-card" style="margin-top: -12px;">
+        <div class="preflight-info">
+          <div class="label">Battery &amp; Supply</div>
+          <div class="val" id="preflightBatVal">4.20V (100% - Ready)</div>
+        </div>
+        <div class="status-pill battery-ok" id="preflightBatPill">
+          <span id="preflightBatIcon">🔋</span>
+          <span id="preflightBatPillText">Normal</span>
+        </div>
+      </div>
+
+      <button class="btn-launch" id="btnLaunchDashboard">
+        <span>🚀</span>
+        <span>Start Monitoring</span>
+      </button>
+
+      <div class="feature-grid">
+        <div class="feature-item">
+          <div class="f-icon">🛡️</div>
+          <div class="f-title">Rollover Guard</div>
+          <div class="f-desc">Audible cabin siren</div>
+        </div>
+        <div class="feature-item">
+          <div class="f-icon">🔄</div>
+          <div class="f-title">Live 3D Model</div>
+          <div class="f-desc">Full 360° roll tracking</div>
+        </div>
+        <div class="feature-item">
+          <div class="f-icon">⚡</div>
+          <div class="f-title">Shock Filter</div>
+          <div class="f-desc">Rejects road potholes</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 2. DASHBOARD VIEW ===== -->
+    <section id="dashboardView" style="display: none;">
+      <div id="batteryAlertBanner" class="battery-alert-banner" style="display: none;">
+        <span>⚠️</span>
+        <span><strong>CRITICAL LOW BATTERY (<span id="batAlertVolts">3.00V</span>):</strong> Microcontroller brownout failure imminent! Please recharge now to prevent system shutdown.</span>
+      </div>
+      <div id="alarmBanner">SYSTEM OK — CONTAINER SECURE</div>
+
+      <div class="scene-wrap">
+        <div class="scene">
+          <div class="skyline">
+            <div class="stack" style="left:6%; width:10px; height:14px;"></div>
+            <div style="left:14%; width:34px; height:26px;"></div>
+            <div style="left:60%; width:50px; height:20px;"></div>
+            <div style="left:80%; width:22px; height:30px;"></div>
+          </div>
+
+          <div class="stage">
+            <!-- 3D Road Surface Ground Plane -->
+            <div class="road-plane">
+              <div class="ground-shadow"></div>
+            </div>
+
+            <!-- The 3D Truck & Trailer -->
+            <div class="rig" id="rig">
+
+              <!-- ===== CAB (static) ===== -->
+              <div class="part bumper">
+                <div class="face sideA chrome"></div>
+                <div class="face sideB chrome"></div>
+                <div class="face capF chrome"></div>
+                <div class="face capR chrome"></div>
+                <div class="face top chrome"></div>
+                <div class="face bottom chrome"></div>
+              </div>
+
+              <div class="part hood">
+                <div class="face sideA paint-white"></div>
+                <div class="face sideB paint-white"></div>
+                <div class="face capF paint-white-dark">
+                  <div class="grille"></div>
+                  <div class="headlight hl-top"></div>
+                  <div class="headlight hl-bot"></div>
+                </div>
+                <div class="face capR paint-white-dark"></div>
+                <div class="face top paint-white"></div>
+                <div class="face bottom darkgrey"></div>
+              </div>
+
+              <div class="part windshield">
+                <div class="face sideA glass"></div>
+                <div class="face sideB glass"></div>
+                <div class="face capF glass"></div>
+                <div class="face capR glass"></div>
+                <div class="face top paint-white"></div>
+                <div class="face bottom darkgrey"></div>
+              </div>
+
+              <div class="part cabmain">
+                <div class="face sideA paint-white">
+                  <div class="doorline"></div>
+                  <div class="doorwindow"></div>
+                  <div class="doorhandle"></div>
+                </div>
+                <div class="face sideB paint-white"></div>
+                <div class="face capF glass"></div>
+                <div class="face capR paint-white-dark"></div>
+                <div class="face top paint-white"></div>
+                <div class="face bottom darkgrey"></div>
+                <div class="mirror"></div>
+                <div class="fueltank"></div>
+              </div>
+
+              <div class="part roof">
+                <div class="face sideA paint-white"></div>
+                <div class="face sideB paint-white"></div>
+                <div class="face capF paint-white"></div>
+                <div class="face capR paint-white"></div>
+                <div class="face top paint-white"></div>
+                <div class="face bottom paint-white-dark"></div>
+              </div>
+
+              <!-- ===== CHASSIS / FRAME ===== -->
+              <div class="part chassis">
+                <div class="face sideA darkgrey"></div>
+                <div class="face sideB darkgrey"></div>
+                <div class="face capF darkgrey"></div>
+                <div class="face capR darkgrey"></div>
+                <div class="face top darkgrey"></div>
+                <div class="face bottom undercarriage"></div>
+              </div>
+
+              <!-- ===== WHEELS ===== -->
+              <div class="wheel w-steer"><div class="tire"></div><div class="hub"></div></div>
+              <div class="wheel w-steer back"><div class="tire"></div><div class="hub"></div></div>
+
+              <div class="wheel w-drive1"><div class="tire"></div><div class="hub"></div></div>
+              <div class="wheel w-drive1 back"><div class="tire"></div><div class="hub"></div></div>
+              <div class="wheel w-drive1b"><div class="tire"></div><div class="hub"></div></div>
+              <div class="wheel w-drive1b back"><div class="tire"></div><div class="hub"></div></div>
+
+              <div class="wheel w-trailer1"><div class="tire"></div><div class="hub"></div></div>
+              <div class="wheel w-trailer1 back"><div class="tire"></div><div class="hub"></div></div>
+              <div class="wheel w-trailer1b"><div class="tire"></div><div class="hub"></div></div>
+              <div class="wheel w-trailer1b back"><div class="tire"></div><div class="hub"></div></div>
+
+              <!-- ===== CONTAINER (DYNAMIC) ===== -->
+              <div class="part container-box" id="containerBox">
+                <div class="face sideA teal-side">
+                  <div class="container-brand">CARGO&nbsp;CO.</div>
+                  <div class="container-stripe"></div>
+                </div>
+                <div class="face sideB teal-side">
+                  <div class="container-stripe"></div>
+                </div>
+                <div class="face capF teal-cap"></div>
+                <div class="face capR teal-cap">
+                  <div class="rear-door left"></div>
+                  <div class="rear-door right"></div>
+                  <div class="door-hinge" style="left:2px; top:8px;"></div>
+                  <div class="door-hinge" style="left:2px; top:78px;"></div>
+                  <div class="door-hinge" style="left:48px; top:8px;"></div>
+                  <div class="door-hinge" style="left:48px; top:78px;"></div>
+                  <div class="icc-bar"></div>
+                  <div class="taillight" style="left:4px; bottom:10px;"></div>
+                  <div class="taillight" style="left:44px; bottom:10px;"></div>
+                </div>
+                <div class="face top teal-top"></div>
+                <div class="face bottom undercarriage"></div>
+                <div class="container-corner cc-left"></div>
+                <div class="container-corner cc-right"></div>
+              </div>
+
+            </div>
+            <!-- end .rig -->
+          </div>
+          <!-- end .stage -->
+        </div>
+      </div>
+
+      <div class="readouts">
+        <div class="stat">
+          <div class="label">Roll (Lateral Tilt)</div>
+          <div class="value" id="rollVal">0.0°</div>
+        </div>
+        <div class="stat">
+          <div class="label">Pitch (Grade / Incline)</div>
+          <div class="value" id="pitchVal">0.0°</div>
+        </div>
+        <div class="stat">
+          <div class="label">Lateral Magnitude</div>
+          <div class="value" id="tiltVal">0.0°</div>
+        </div>
+        <div class="stat">
+          <div class="label">Battery Voltage</div>
+          <div class="value" id="statBatVal">4.20V <span id="statBatPct" style="font-size:0.8rem; color:var(--muted); font-weight:600;">(100%)</span></div>
+        </div>
+      </div>
+
+      <div class="graph-wrap">
+        <div class="graph-header">
+          <div class="label">Lateral Roll History</div>
+          <div class="graph-legend">
+            <span class="legend-warn">-- Warn (10°)</span>
+            <span class="legend-danger">-- Alarm (15°)</span>
+          </div>
+        </div>
+        <canvas id="graph" width="600" height="80"></canvas>
+      </div>
+
+      <div class="quick-toolbar">
+        <button class="btn-action" id="btnTestSoundQuick">
+          <span>🔔</span>
+          <span>Test Alarm Siren</span>
+        </button>
+        <button class="btn-action" id="btnOpenSettingsQuick">
+          <span>⚙️</span>
+          <span>Configure Alerts</span>
+        </button>
+      </div>
+
+      <footer>
+        Jeremiah Obikoya • Dept. of Computer Engineering, FUTA • Autonomous ESP8266 SoftAP Rollover Safety System
+      </footer>
+    </section>
+
+  </main>
+
+  <!-- ================= SETTINGS MODAL ================= -->
+  <div class="modal-overlay" id="settingsModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2><span>⚙️</span> Alarm &amp; Audio Settings</h2>
+        <button class="drawer-close" id="btnCloseSettings">✕</button>
+      </div>
+      <div class="modal-body">
+
+        <div class="setting-section">
+          <div class="setting-title">Audio Siren Configuration</div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-label">Enable Audio Siren</div>
+              <div class="setting-desc">Play audible cabin alarm on tilt events</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="settingAudioEnabled" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row" style="flex-direction: column; align-items: stretch;">
+            <div style="display: flex; justify-content: space-between;">
+              <div class="setting-label">Siren Volume</div>
+              <div class="range-val" id="settingVolumeVal">80%</div>
+            </div>
+            <div class="range-wrap">
+              <span>🔈</span>
+              <input type="range" id="settingVolumeRange" class="range-input" min="0" max="100" value="80">
+              <span>🔊</span>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-label">Siren Sound Intensity</div>
+              <div class="setting-desc">Tone style for emergency danger events</div>
+            </div>
+            <select id="settingSirenType" class="select-input">
+              <option value="urgent">Urgent Two-Tone Siren</option>
+              <option value="warble">Rapid High-Pitch Warble</option>
+              <option value="classic">Classic European Alarm</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="setting-section">
+          <div class="setting-title">Haptic Vibration</div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-label">Mobile Phone Vibration</div>
+              <div class="setting-desc">Pulse phone vibrator during tilt warnings</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="settingVibrateEnabled" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="setting-section">
+          <div class="setting-title">Alert Angle Thresholds</div>
+
+          <div class="setting-row" style="flex-direction: column; align-items: stretch;">
+            <div style="display: flex; justify-content: space-between;">
+              <div>
+                <div class="setting-label">Warning Angle</div>
+                <div class="setting-desc">Yellow caution indicator</div>
+              </div>
+              <div class="range-val" id="settingWarnVal">10°</div>
+            </div>
+            <div class="range-wrap">
+              <input type="range" id="settingWarnRange" class="range-input" min="5" max="25" value="10">
+            </div>
+          </div>
+
+          <div class="setting-row" style="flex-direction: column; align-items: stretch;">
+            <div style="display: flex; justify-content: space-between;">
+              <div>
+                <div class="setting-label">Danger Alarm Angle</div>
+                <div class="setting-desc">Critical red siren trigger</div>
+              </div>
+              <div class="range-val" id="settingDangerVal">15°</div>
+            </div>
+            <div class="range-wrap">
+              <input type="range" id="settingDangerRange" class="range-input" min="10" max="45" value="15">
+            </div>
+          </div>
+        </div>
+
+      </div>
+      <div class="modal-footer">
+        <button class="btn-secondary" id="btnTestModalSound">🔔 Test Siren</button>
+        <button class="btn-primary" id="btnSaveSettings">Save &amp; Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= ABOUT MODAL ================= -->
+  <div class="modal-overlay" id="aboutModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2><span>ℹ️</span> About System &amp; Specs</h2>
+        <button class="drawer-close" id="btnCloseAbout">✕</button>
+      </div>
+      <div class="modal-body">
+
+        <div class="about-item" style="background: rgba(88, 166, 255, 0.08); border: 1px solid rgba(88, 166, 255, 0.25); border-radius: 12px; padding: 14px 16px; margin-bottom: 18px;">
+          <h3 style="color: var(--blue); font-size: 1rem; margin-bottom: 8px; display: flex; align-items: center; gap: 6px;">
+            <span>👨‍🎓</span> <span>Project Author &amp; Academic Affiliation</span>
+          </h3>
+          <div style="font-size: 0.88rem; line-height: 1.65; color: var(--text);">
+            <div><strong>Student Name:</strong> <span style="color: #ffffff; font-weight: 700;">Jeremiah Obikoya</span></div>
+            <div><strong>Department:</strong> Department of Computer Engineering</div>
+            <div><strong>Institution:</strong> Federal University of Technology, Akure (FUTA)</div>
+            <div><strong>Project Scope:</strong> 500 Level Final Year Project (B.Eng.)</div>
+          </div>
+        </div>
+
+        <div class="about-item">
+          <h3>Project Overview</h3>
+          <p>
+            An autonomous IoT-based rollover tracking and tilt-monitoring system designed for commercial cargo containers, freight trailers, and logistics haulage trucks.
+          </p>
+        </div>
+
+        <div class="about-item">
+          <h3>Hardware Architecture</h3>
+          <p>
+            Powered by the <strong>ESP8266</strong> microcontroller reading a high-precision <strong>MPU6050 6-Axis MotionTracking IMU</strong> (3-Axis Accelerometer + 3-Axis Gyroscope).
+          </p>
+          <div class="tech-pill-list">
+            <span class="tech-pill">ESP8266 NodeMCU</span>
+            <span class="tech-pill">MPU6050 IMU</span>
+            <span class="tech-pill">LittleFS Flash</span>
+            <span class="tech-pill">Autonomous SoftAP</span>
+          </div>
+        </div>
+
+        <div class="about-item">
+          <h3>Sensor Fusion &amp; Shock Rejection</h3>
+          <p>
+            Combines gyroscope rate integration with accelerometer gravity estimation using a complementary filter. An integrated <strong>adaptive shock-rejection algorithm</strong> rejects $\pm 0.3g$ transient bumps, speed breakers, and potholes to prevent false alarms.
+          </p>
+        </div>
+
+        <div class="about-item">
+          <h3>Trailer Rollover Kinematics</h3>
+          <p>
+            Because standard freight containers are rigidly constrained longitudinally on semi-trailers, monitoring focuses strictly on lateral rollover (Roll: left / right lean) across full 360° inversion.
+          </p>
+        </div>
+
+      </div>
+      <div class="modal-footer">
+        <button class="btn-primary" id="btnOkAbout">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= DIAGNOSTICS MODAL ================= -->
+  <div class="modal-overlay" id="diagnosticsModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2><span>🧪</span> Hardware Diagnostics</h2>
+        <button class="drawer-close" id="btnCloseDiagnostics">✕</button>
+      </div>
+      <div class="modal-body">
+
+        <div class="setting-section">
+          <div class="setting-title">Telemetry &amp; Link Health</div>
+          <div class="setting-row">
+            <span class="setting-label">Connection Status</span>
+            <span id="diagStatus" style="color:var(--ok); font-weight:700;">Active Link</span>
+          </div>
+          <div class="setting-row">
+            <span class="setting-label">Polling Frequency</span>
+            <span style="font-weight:700;">10 Hz (100ms)</span>
+          </div>
+          <div class="setting-row">
+            <span class="setting-label">Filter Algorithm</span>
+            <span style="font-weight:700;">Complementary (α = 0.98)</span>
+          </div>
+          <div class="setting-row">
+            <span class="setting-label">Shock Rejection Threshold</span>
+            <span style="font-weight:700;">±0.30 g Deviation</span>
+          </div>
+        </div>
+
+        <div class="setting-section">
+          <div class="setting-title">Battery &amp; Power Health</div>
+          <div class="setting-row">
+            <span class="setting-label">Battery Voltage</span>
+            <span id="diagBatVolts" style="font-weight:700; color:var(--ok);">4.20 V</span>
+          </div>
+          <div class="setting-row">
+            <span class="setting-label">State of Charge (SoC)</span>
+            <span id="diagBatPct" style="font-weight:700;">100%</span>
+          </div>
+          <div class="setting-row">
+            <span class="setting-label">MCU Cutoff Threshold</span>
+            <span style="font-weight:700; color:var(--muted);">3.00 V (0% Failure Limit)</span>
+          </div>
+          <div class="setting-row">
+            <span class="setting-label">Power Health Status</span>
+            <span id="diagBatStatus" style="font-weight:700; color:var(--ok);">Normal Operating Range</span>
+          </div>
+        </div>
+
+        <div class="setting-section">
+          <div class="setting-title">Hardware Offsets</div>
+          <div style="font-size:0.8rem; color:var(--muted); line-height:1.5;">
+            <div>Accel Offsets: [X: -1157, Y: +2126, Z: +1202]</div>
+            <div>Gyro Offsets: [X: +89, Y: 0, Z: +32]</div>
+          </div>
+        </div>
+
+      </div>
+      <div class="modal-footer">
+        <button class="btn-primary" id="btnOkDiagnostics">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= APPLICATION SCRIPT ================= -->
+  <script>
+    // ================= DOM REFS =================
+    const welcomeView       = document.getElementById('welcomeView');
+    const dashboardView     = document.getElementById('dashboardView');
+    const btnLaunch         = document.getElementById('btnLaunchDashboard');
+    const hamburgerBtn      = document.getElementById('hamburgerBtn');
+    const navDrawer         = document.getElementById('navDrawer');
+    const drawerOverlay     = document.getElementById('drawerOverlay');
+    const drawerCloseBtn    = document.getElementById('drawerCloseBtn');
+
+    const navLinkDashboard  = document.getElementById('navLinkDashboard');
+    const navLinkSettings   = document.getElementById('navLinkSettings');
+    const navLinkAbout      = document.getElementById('navLinkAbout');
+    const navLinkDiagnostics= document.getElementById('navLinkDiagnostics');
+
+    const settingsModal     = document.getElementById('settingsModal');
+    const aboutModal        = document.getElementById('aboutModal');
+    const diagnosticsModal  = document.getElementById('diagnosticsModal');
+
+    const btnCloseSettings  = document.getElementById('btnCloseSettings');
+    const btnSaveSettings   = document.getElementById('btnSaveSettings');
+    const btnCloseAbout     = document.getElementById('btnCloseAbout');
+    const btnOkAbout        = document.getElementById('btnOkAbout');
+    const btnCloseDiagnostics = document.getElementById('btnCloseDiagnostics');
+    const btnOkDiagnostics  = document.getElementById('btnOkDiagnostics');
+
+    const btnTestModalSound = document.getElementById('btnTestModalSound');
+    const btnTestSoundQuick = document.getElementById('btnTestSoundQuick');
+    const btnOpenSettingsQuick = document.getElementById('btnOpenSettingsQuick');
+    const quickMuteBtn      = document.getElementById('quickMuteBtn');
+    const quickMuteIcon     = document.getElementById('quickMuteIcon');
+
+    const connStatusPill    = document.getElementById('connStatusPill');
+    const connStatusText    = document.getElementById('connStatusText');
+    const batteryStatusPill = document.getElementById('batteryStatusPill');
+    const batteryIcon       = document.getElementById('batteryIcon');
+    const batteryText       = document.getElementById('batteryText');
+    const preflightStatus   = document.getElementById('preflightStatus');
+    const preflightPill     = document.getElementById('preflightPill');
+    const preflightPillText = document.getElementById('preflightPillText');
+    const preflightBatVal   = document.getElementById('preflightBatVal');
+    const preflightBatPill  = document.getElementById('preflightBatPill');
+    const preflightBatIcon  = document.getElementById('preflightBatIcon');
+    const preflightBatPillText = document.getElementById('preflightBatPillText');
+
+    const batteryAlertBanner= document.getElementById('batteryAlertBanner');
+    const batAlertVolts     = document.getElementById('batAlertVolts');
+    const statBatVal        = document.getElementById('statBatVal');
+    const statBatPct        = document.getElementById('statBatPct');
+    const diagBatVolts      = document.getElementById('diagBatVolts');
+    const diagBatPct        = document.getElementById('diagBatPct');
+    const diagBatStatus     = document.getElementById('diagBatStatus');
+
+    const alarmBannerEl     = document.getElementById('alarmBanner');
+    const pitchValEl        = document.getElementById('pitchVal');
+    const rollValEl         = document.getElementById('rollVal');
+    const tiltValEl         = document.getElementById('tiltVal');
+    const containerBox      = document.getElementById('containerBox');
+    const canvas            = document.getElementById('graph');
+    const ctx               = canvas.getContext('2d');
+
+    // Settings elements
+    const settingAudioEnabled  = document.getElementById('settingAudioEnabled');
+    const settingVolumeRange   = document.getElementById('settingVolumeRange');
+    const settingVolumeVal     = document.getElementById('settingVolumeVal');
+    const settingSirenType     = document.getElementById('settingSirenType');
+    const settingVibrateEnabled= document.getElementById('settingVibrateEnabled');
+    const settingWarnRange     = document.getElementById('settingWarnRange');
+    const settingWarnVal       = document.getElementById('settingWarnVal');
+    const settingDangerRange   = document.getElementById('settingDangerRange');
+    const settingDangerVal     = document.getElementById('settingDangerVal');
+
+    // Toast notification element
+    const toastEl = document.getElementById('toast');
+    let toastTimeout = null;
+
+    function showToast(msg) {
+      if (!toastEl) return;
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toastEl.classList.remove('show');
+      }, 2600);
+    }
+
+    // ================= CONFIG & USER SETTINGS =================
+    const userConfig = {
+      audioEnabled: true,
+      volume: 0.8,
+      sirenType: 'urgent', // 'urgent' | 'warble' | 'classic'
+      vibrateEnabled: true,
+      warnAngle: 10,
+      dangerAngle: 15
+    };
+
+    function applyConfigToForm() {
+      settingAudioEnabled.checked   = userConfig.audioEnabled;
+      settingVolumeRange.value      = Math.round(userConfig.volume * 100);
+      settingVolumeVal.textContent  = `${Math.round(userConfig.volume * 100)}%`;
+      settingSirenType.value        = userConfig.sirenType;
+      settingVibrateEnabled.checked = userConfig.vibrateEnabled;
+      settingWarnRange.value        = userConfig.warnAngle;
+      settingWarnVal.textContent    = `${userConfig.warnAngle}°`;
+      settingDangerRange.value      = userConfig.dangerAngle;
+      settingDangerVal.textContent  = `${userConfig.dangerAngle}°`;
+
+      updateMuteButtonUI();
+    }
+
+    async function loadSavedSettings() {
+      // 1. Initial immediate restore from local storage cache
+      try {
+        const saved = localStorage.getItem('cargoTiltConfig');
+        if (saved) {
+          Object.assign(userConfig, JSON.parse(saved));
+        }
+      } catch (e) {}
+      applyConfigToForm();
+
+      // 2. Fetch ground-truth settings stored in the ESP8266 Flash memory (/config.json)
+      try {
+        const res = await fetch('/config', { cache: 'no-store' });
+        if (res.ok) {
+          const remote = await res.json();
+          if (remote.warnAngle !== undefined) userConfig.warnAngle = parseFloat(remote.warnAngle);
+          if (remote.dangerAngle !== undefined) userConfig.dangerAngle = parseFloat(remote.dangerAngle);
+          if (remote.audioEnabled !== undefined) userConfig.audioEnabled = !!remote.audioEnabled;
+          if (remote.volume !== undefined) {
+            const v = parseFloat(remote.volume);
+            userConfig.volume = v > 1 ? v / 100 : v;
+          }
+          if (remote.sirenType !== undefined) userConfig.sirenType = remote.sirenType;
+          if (remote.vibrateEnabled !== undefined) userConfig.vibrateEnabled = !!remote.vibrateEnabled;
+
+          localStorage.setItem('cargoTiltConfig', JSON.stringify(userConfig));
+          applyConfigToForm();
+          console.log('✓ Hardware settings loaded from ESP8266 LittleFS Flash:', userConfig);
+        }
+      } catch (e) {
+        console.log('Using local cached settings (hardware /config offline)');
+      }
+    }
+
+    async function saveCurrentSettings() {
+      userConfig.audioEnabled   = settingAudioEnabled.checked;
+      userConfig.volume         = parseInt(settingVolumeRange.value, 10) / 100;
+      userConfig.sirenType      = settingSirenType.value;
+      userConfig.vibrateEnabled = settingVibrateEnabled.checked;
+      userConfig.warnAngle      = parseInt(settingWarnRange.value, 10);
+      userConfig.dangerAngle    = parseInt(settingDangerRange.value, 10);
+
+      // Local persistence cache
+      try {
+        localStorage.setItem('cargoTiltConfig', JSON.stringify(userConfig));
+      } catch (e) {}
+
+      updateMuteButtonUI();
+      if (!userConfig.audioEnabled) stopAlarmSound();
+
+      // Write permanently into ESP8266 LittleFS Flash Memory
+      try {
+        const payload = {
+          warnAngle: userConfig.warnAngle,
+          dangerAngle: userConfig.dangerAngle,
+          audioEnabled: userConfig.audioEnabled,
+          volume: Math.round(userConfig.volume * 100),
+          sirenType: userConfig.sirenType,
+          vibrateEnabled: userConfig.vibrateEnabled
+        };
+
+        const res = await fetch('/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        if (res.ok) {
+          console.log('✓ Successfully saved settings to ESP8266 Flash Memory!');
+          showToast('✓ Saved permanently to ESP8266!');
+        } else {
+          showToast('✓ Settings updated locally');
+        }
+      } catch (err) {
+        showToast('✓ Settings updated locally');
+      }
+    }
+
+    // Setting inputs listeners
+    settingVolumeRange.addEventListener('input', () => {
+      settingVolumeVal.textContent = `${settingVolumeRange.value}%`;
+    });
+    settingWarnRange.addEventListener('input', () => {
+      settingWarnVal.textContent = `${settingWarnRange.value}°`;
+    });
+    settingDangerRange.addEventListener('input', () => {
+      settingDangerVal.textContent = `${settingDangerRange.value}°`;
+    });
+
+    // ================= WEB AUDIO SYNTHESIZER =================
+    let audioCtx = null;
+    let isAudioUnlocked = false;
+    let currentAlarmLevel = 'OK';
+    let alarmInterval = null;
+    let sirenStep = 0;
+    let lastVibrateTime = 0;
+
+    function initAudio() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) {
+          audioCtx = new AudioContextClass();
+        }
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      if (audioCtx && audioCtx.state === 'running') {
+        isAudioUnlocked = true;
+      }
+    }
+
+    function playTone(freq, type = 'sine', durationMs = 120, gainMultiplier = 1.0) {
+      if (!audioCtx || audioCtx.state !== 'running' || !userConfig.audioEnabled) return;
+      try {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+
+        const targetGain = Math.max(0.0001, userConfig.volume * 0.4 * gainMultiplier);
+        gain.gain.setValueAtTime(targetGain, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + (durationMs / 1000));
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        osc.start();
+        osc.stop(audioCtx.currentTime + (durationMs / 1000));
+      } catch (e) {
+        console.warn('Audio error:', e);
+      }
+    }
+
+    function stopAlarmSound() {
+      if (alarmInterval) {
+        clearInterval(alarmInterval);
+        alarmInterval = null;
+      }
+    }
+
+    function triggerAlarmSound(alarm) {
+      if (alarm === currentAlarmLevel && alarmInterval) return;
+      currentAlarmLevel = alarm;
+      stopAlarmSound();
+
+      if (!userConfig.audioEnabled || !isAudioUnlocked) return;
+
+      if (alarm === 'DANGER') {
+        const playDanger = () => {
+          if (!userConfig.audioEnabled || !isAudioUnlocked) return;
+
+          if (userConfig.sirenType === 'warble') {
+            sirenStep = (sirenStep + 1) % 4;
+            const freqs = [1200, 1000, 850, 700];
+            playTone(freqs[sirenStep], 'sawtooth', 80, 1.1);
+          } else if (userConfig.sirenType === 'classic') {
+            sirenStep = (sirenStep + 1) % 2;
+            const freq = sirenStep === 0 ? 960 : 770;
+            playTone(freq, 'square', 240, 0.7);
+          } else {
+            // Default 'urgent'
+            sirenStep = (sirenStep + 1) % 2;
+            const freq = sirenStep === 0 ? 1100 : 780;
+            playTone(freq, 'sawtooth', 130, 1.0);
+          }
+
+          if (userConfig.vibrateEnabled && 'vibrate' in navigator && Date.now() - lastVibrateTime > 300) {
+            navigator.vibrate([120, 40, 120]);
+            lastVibrateTime = Date.now();
+          }
+        };
+        playDanger();
+        const pace = userConfig.sirenType === 'warble' ? 100 : (userConfig.sirenType === 'classic' ? 260 : 150);
+        alarmInterval = setInterval(playDanger, pace);
+
+      } else if (alarm === 'WARNING') {
+        const playWarning = () => {
+          if (!userConfig.audioEnabled || !isAudioUnlocked) return;
+          playTone(850, 'sine', 110, 0.8);
+          setTimeout(() => {
+            if (userConfig.audioEnabled && isAudioUnlocked) playTone(850, 'sine', 110, 0.8);
+          }, 160);
+
+          if (userConfig.vibrateEnabled && 'vibrate' in navigator && Date.now() - lastVibrateTime > 1000) {
+            navigator.vibrate([150, 100, 150]);
+            lastVibrateTime = Date.now();
+          }
+        };
+        playWarning();
+        alarmInterval = setInterval(playWarning, 1200);
+      }
+    }
+
+    function testSirenAudio() {
+      initAudio();
+      userConfig.audioEnabled = true;
+      settingAudioEnabled.checked = true;
+      updateMuteButtonUI();
+
+      // Test pattern
+      playTone(850, 'sine', 110, 0.8);
+      setTimeout(() => playTone(850, 'sine', 110, 0.8), 160);
+      setTimeout(() => playTone(1100, 'sawtooth', 110, 1.0), 450);
+      setTimeout(() => playTone(780, 'sawtooth', 110, 1.0), 600);
+      setTimeout(() => playTone(1100, 'sawtooth', 110, 1.0), 750);
+      setTimeout(() => playTone(780, 'sawtooth', 110, 1.0), 900);
+
+      if (userConfig.vibrateEnabled && 'vibrate' in navigator) {
+        navigator.vibrate([100, 50, 100, 50, 200]);
+      }
+    }
+
+    function toggleQuickMute() {
+      initAudio();
+      userConfig.audioEnabled = !userConfig.audioEnabled;
+      settingAudioEnabled.checked = userConfig.audioEnabled;
+      saveCurrentSettings();
+      if (!userConfig.audioEnabled) {
+        stopAlarmSound();
+      } else {
+        playTone(900, 'sine', 80, 0.5);
+      }
+    }
+
+    function updateMuteButtonUI() {
+      quickMuteIcon.textContent = userConfig.audioEnabled ? '🔊' : '🔇';
+    }
+
+    // ================= NAVIGATION & VIEW SWITCHING =================
+    function openDashboard() {
+      initAudio();
+      welcomeView.style.display = 'none';
+      dashboardView.style.display = 'flex';
+      closeDrawer();
+    }
+
+    function openDrawer() {
+      navDrawer.classList.add('active');
+      drawerOverlay.classList.add('active');
+    }
+
+    function closeDrawer() {
+      navDrawer.classList.remove('active');
+      drawerOverlay.classList.remove('active');
+    }
+
+    function openModal(modal) {
+      closeDrawer();
+      modal.classList.add('active');
+    }
+
+    function closeModal(modal) {
+      modal.classList.remove('active');
+    }
+
+    // Event Listeners for UI
+    btnLaunch.addEventListener('click', openDashboard);
+    hamburgerBtn.addEventListener('click', openDrawer);
+    drawerCloseBtn.addEventListener('click', closeDrawer);
+    drawerOverlay.addEventListener('click', closeDrawer);
+
+    navLinkDashboard.addEventListener('click', openDashboard);
+    navLinkSettings.addEventListener('click', () => openModal(settingsModal));
+    navLinkAbout.addEventListener('click', () => openModal(aboutModal));
+    navLinkDiagnostics.addEventListener('click', () => openModal(diagnosticsModal));
+
+    btnOpenSettingsQuick.addEventListener('click', () => openModal(settingsModal));
+    btnTestSoundQuick.addEventListener('click', testSirenAudio);
+    btnTestModalSound.addEventListener('click', testSirenAudio);
+    quickMuteBtn.addEventListener('click', toggleQuickMute);
+
+    btnCloseSettings.addEventListener('click', () => closeModal(settingsModal));
+    btnSaveSettings.addEventListener('click', () => {
+      saveCurrentSettings();
+      closeModal(settingsModal);
+    });
+
+    btnCloseAbout.addEventListener('click', () => closeModal(aboutModal));
+    btnOkAbout.addEventListener('click', () => closeModal(aboutModal));
+    btnCloseDiagnostics.addEventListener('click', () => closeModal(diagnosticsModal));
+    btnOkDiagnostics.addEventListener('click', () => closeModal(diagnosticsModal));
+
+    // Global unlock on touch / click
+    document.addEventListener('click', () => { if (!isAudioUnlocked) initAudio(); }, { once: false });
+    document.addEventListener('touchstart', () => { if (!isAudioUnlocked) initAudio(); }, { once: false });
+
+    // ================= TELEMETRY & GRAPH =================
+    const HISTORY_LEN = 80;
+    let tiltHistory = new Array(HISTORY_LEN).fill(0);
+    let consecutiveFailures = 0;
+
+    function setConnected(ok) {
+      if (ok) {
+        connStatusPill.className = 'status-pill online';
+        connStatusText.textContent = 'Online';
+        preflightPill.className = 'status-pill online';
+        preflightPillText.textContent = 'Connected';
+        preflightStatus.textContent = 'Hardware Connected & Ready';
+      } else {
+        connStatusPill.className = 'status-pill offline';
+        connStatusText.textContent = 'Offline';
+        preflightPill.className = 'status-pill offline';
+        preflightPillText.textContent = 'Disconnected';
+        preflightStatus.textContent = 'Searching for ESP8266 AP…';
+      }
+    }
+
+    function updateAlarmBanner(level) {
+      alarmBannerEl.classList.remove('warning', 'danger');
+      if (level === 'DANGER') {
+        alarmBannerEl.textContent = 'ALARM — CONTAINER ROLL CRITICAL';
+        alarmBannerEl.classList.add('danger');
+      } else if (level === 'WARNING') {
+        alarmBannerEl.textContent = 'WARNING — LATERAL TILT INCREASING';
+        alarmBannerEl.classList.add('warning');
+      } else {
+        alarmBannerEl.textContent = 'SYSTEM OK — CONTAINER SECURE';
+      }
+      triggerAlarmSound(level);
+    }
+
+    function drawGraph() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const maxScale = 30;
+      function yFor(v) { return canvas.height - (Math.min(v, maxScale) / maxScale) * canvas.height; }
+
+      // Warning threshold line
+      ctx.strokeStyle = 'rgba(241,196,15,0.4)';
+      ctx.beginPath();
+      ctx.moveTo(0, yFor(userConfig.warnAngle));
+      ctx.lineTo(canvas.width, yFor(userConfig.warnAngle));
+      ctx.stroke();
+
+      // Danger threshold line
+      ctx.strokeStyle = 'rgba(231,76,60,0.5)';
+      ctx.beginPath();
+      ctx.moveTo(0, yFor(userConfig.dangerAngle));
+      ctx.lineTo(canvas.width, yFor(userConfig.dangerAngle));
+      ctx.stroke();
+
+      // Telemetry graph line
+      ctx.strokeStyle = '#58a6ff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      tiltHistory.forEach((v, i) => {
+        const x = (i / (HISTORY_LEN - 1)) * canvas.width;
+        const y = yFor(v);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+
+    let lastLowBatBeep = 0;
+    function updateBatteryUI(pct, vBat, batStatus) {
+      const isUsb = batStatus === 'USB' || vBat >= 4.90;
+      const isCritical = !isUsb && (vBat <= 3.00 || batStatus === 'CRITICAL');
+      const isLow = !isUsb && !isCritical && (vBat <= 3.30 || batStatus === 'LOW' || pct <= 25);
+
+      // 1. Header Battery Pill
+      batteryStatusPill.classList.remove('battery-ok', 'battery-warn', 'battery-critical', 'battery-usb');
+      if (isUsb) {
+        batteryStatusPill.classList.add('battery-usb');
+        batteryIcon.textContent = '🔌';
+        batteryText.textContent = `USB (${vBat.toFixed(2)}V)`;
+      } else if (isCritical) {
+        batteryStatusPill.classList.add('battery-critical');
+        batteryIcon.textContent = '🚨';
+        batteryText.textContent = `${pct}% (${vBat.toFixed(2)}V)`;
+      } else if (isLow) {
+        batteryStatusPill.classList.add('battery-warn');
+        batteryIcon.textContent = '🪫';
+        batteryText.textContent = `${pct}% (${vBat.toFixed(2)}V)`;
+      } else {
+        batteryStatusPill.classList.add('battery-ok');
+        batteryIcon.textContent = '🔋';
+        batteryText.textContent = `${pct}% (${vBat.toFixed(2)}V)`;
+      }
+
+      // 2. Preflight View
+      if (preflightBatVal && preflightBatPill) {
+        preflightBatPill.classList.remove('battery-ok', 'battery-warn', 'battery-critical', 'battery-usb');
+        if (isUsb) {
+          preflightBatPill.classList.add('battery-usb');
+          preflightBatIcon.textContent = '🔌';
+          preflightBatPillText.textContent = 'USB 5V';
+          preflightBatVal.textContent = `External USB Power (${vBat.toFixed(2)}V)`;
+        } else if (isCritical) {
+          preflightBatPill.classList.add('battery-critical');
+          preflightBatIcon.textContent = '🚨';
+          preflightBatPillText.textContent = 'Critical Low';
+          preflightBatVal.textContent = `${vBat.toFixed(2)}V (${pct}% - Brownout Risk!)`;
+        } else if (isLow) {
+          preflightBatPill.classList.add('battery-warn');
+          preflightBatIcon.textContent = '🪫';
+          preflightBatPillText.textContent = 'Low Charge';
+          preflightBatVal.textContent = `${vBat.toFixed(2)}V (${pct}% - Recharge Soon)`;
+        } else {
+          preflightBatPill.classList.add('battery-ok');
+          preflightBatIcon.textContent = '🔋';
+          preflightBatPillText.textContent = 'Ready';
+          preflightBatVal.textContent = `${vBat.toFixed(2)}V (${pct}% - Ready for Trip)`;
+        }
+      }
+
+      // 3. Readout Card in Dashboard
+      if (statBatVal && statBatPct) {
+        if (isUsb) {
+          statBatVal.innerHTML = `${vBat.toFixed(2)}V <span id="statBatPct" style="font-size:0.8rem; color:var(--blue); font-weight:600;">(USB Power)</span>`;
+        } else {
+          const colorStyle = isCritical ? 'color:var(--danger)' : (isLow ? 'color:var(--warn)' : 'color:var(--muted)');
+          statBatVal.innerHTML = `${vBat.toFixed(2)}V <span id="statBatPct" style="font-size:0.8rem; ${colorStyle}; font-weight:600;">(${pct}%)</span>`;
+        }
+      }
+
+      // 4. Diagnostics Modal
+      if (diagBatVolts && diagBatPct && diagBatStatus) {
+        diagBatVolts.textContent = `${vBat.toFixed(2)} V`;
+        diagBatVolts.style.color = isCritical ? 'var(--danger)' : (isLow ? 'var(--warn)' : (isUsb ? 'var(--blue)' : 'var(--ok)'));
+        diagBatPct.textContent = isUsb ? 'USB (External)' : `${pct}%`;
+        if (isUsb) {
+          diagBatStatus.textContent = 'Operating on External 5V USB';
+          diagBatStatus.style.color = 'var(--blue)';
+        } else if (isCritical) {
+          diagBatStatus.textContent = 'CRITICAL (≤ 3.0V MCU Brownout Threshold)';
+          diagBatStatus.style.color = 'var(--danger)';
+        } else if (isLow) {
+          diagBatStatus.textContent = 'Low Battery Warning (Recharge soon)';
+          diagBatStatus.style.color = 'var(--warn)';
+        } else {
+          diagBatStatus.textContent = 'Healthy (3.0V Minimum Cutoff)';
+          diagBatStatus.style.color = 'var(--ok)';
+        }
+      }
+
+      // 5. Critical Failure Banner & Alarm
+      if (batteryAlertBanner && batAlertVolts) {
+        if (isCritical) {
+          batAlertVolts.textContent = `${vBat.toFixed(2)}V`;
+          batteryAlertBanner.style.display = 'flex';
+          // Emit a reminder chime every 8 seconds if tilt siren is not active
+          if (currentAlarmLevel === 'OK' && Date.now() - lastLowBatBeep > 8000) {
+            lastLowBatBeep = Date.now();
+            playTone(440, 'sine', 150, 0.4);
+            setTimeout(() => playTone(330, 'sine', 200, 0.4), 180);
+          }
+        } else {
+          batteryAlertBanner.style.display = 'none';
+        }
+      }
+    }
+
+    async function poll() {
+      try {
+        const res = await fetch('/data', { cache: 'no-store' });
+        if (!res.ok) throw new Error('bad response');
+        const data = await res.json();
+
+        consecutiveFailures = 0;
+        setConnected(true);
+
+        const pitch = data.pitch ?? 0;
+        const roll  = data.roll ?? 0;
+        const tilt  = data.tilt ?? 0;
+        let alarm   = data.alarm ?? 'OK';
+
+        // Battery update
+        const batteryPct = data.battery !== undefined ? data.battery : 100;
+        const vBat = data.vBat !== undefined ? data.vBat : 4.20;
+        const batStatus = data.batStatus || (vBat <= 3.00 ? 'CRITICAL' : (vBat <= 3.30 ? 'LOW' : 'OK'));
+        updateBatteryUI(batteryPct, vBat, batStatus);
+
+        // Local threshold evaluation override if customized
+        if (tilt >= userConfig.dangerAngle) {
+          alarm = 'DANGER';
+        } else if (tilt >= userConfig.warnAngle) {
+          alarm = 'WARNING';
+        }
+
+        let rollDir = 'Level';
+        if (Math.abs(roll) >= 170) {
+          rollDir = 'Upside Down';
+        } else if (roll > 90) {
+          rollDir = 'Rollover Right';
+        } else if (roll > 0.5) {
+          rollDir = 'Right';
+        } else if (roll < -90) {
+          rollDir = 'Rollover Left';
+        } else if (roll < -0.5) {
+          rollDir = 'Left';
+        }
+
+        rollValEl.textContent  = `${roll.toFixed(1)}° (${rollDir})`;
+        pitchValEl.textContent = `${pitch.toFixed(1)}°`;
+        tiltValEl.textContent  = `${tilt.toFixed(1)}°`;
+
+        // 3D rotation along longitudinal X-axis
+        containerBox.style.transform = `rotateX(${roll}deg)`;
+
+        updateAlarmBanner(alarm);
+
+        tiltHistory.push(tilt);
+        if (tiltHistory.length > HISTORY_LEN) tiltHistory.shift();
+        drawGraph();
+
+      } catch (err) {
+        consecutiveFailures++;
+        if (consecutiveFailures >= 3) {
+          setConnected(false);
+          stopAlarmSound();
+        }
+      }
+    }
+
+    // ================= THEME TOGGLE =================
+    (function () {
+      const btn  = document.getElementById('themeToggleBtn');
+      const icon = document.getElementById('themeToggleIcon');
+      const html = document.documentElement;
+
+      function applyTheme(theme) {
+        if (theme === 'light') {
+          html.setAttribute('data-theme', 'light');
+          icon.textContent = '☀️';
+          btn.title = 'Switch to Dark Mode';
+        } else {
+          html.removeAttribute('data-theme');
+          icon.textContent = '🌙';
+          btn.title = 'Switch to Light Mode';
+        }
+      }
+
+      // Restore saved preference
+      const saved = localStorage.getItem('cargoTiltTheme') || 'dark';
+      applyTheme(saved);
+
+      btn.addEventListener('click', () => {
+        const current = html.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+        const next    = current === 'light' ? 'dark' : 'light';
+        localStorage.setItem('cargoTiltTheme', next);
+        applyTheme(next);
+      });
+    })();
+
+    // ================= INITIALIZATION =================
+    loadSavedSettings();
+    drawGraph();
+    setInterval(poll, 100);
+    poll();
+  </script>
+</body>
+
+</html>
